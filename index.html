@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opuscloud, SoundCloud dans son propre logiciel</title>
+<meta name="description" content="Lecteur SoundCloud pour Windows avec égaliseur 10 bandes, interface galaxie noir et blanc et mises à jour automatiques.">
+<meta property="og:title" content="Opuscloud">
+<meta property="og:description" content="SoundCloud dans son propre logiciel, avec un égaliseur.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22'/%3E%3Ccircle cx='45' cy='45' r='18' fill='none' stroke='%23fff' stroke-width='10'/%3E%3Ccircle cx='71' cy='71' r='8' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root { --line: #ffffff1c; --soft: #ffffff0a; --muted: #9a9aa1; --ease: cubic-bezier(.2,.8,.2,1); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body { background: #000; color: #fff; font: 16px/1.6 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; overflow-x: hidden; }
+#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.wrap { width: min(1040px, 100% - 40px); margin-inline: auto; }
+nav { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; font-size: 12px; letter-spacing: .42em; color: #c8c8ce; }
+nav a { color: var(--muted); text-decoration: none; letter-spacing: 0; font-size: 14px; }
+nav a:hover { color: #fff; }
+header { text-align: center; padding: 56px 0 40px; }
+.logo { width: 150px; height: 150px; margin: 0 auto 26px; filter: drop-shadow(0 0 34px #ffffff40); animation: float 7s ease-in-out infinite; }
+.ring { transform-origin: 0 0; stroke-dasharray: 114; animation: draw 1.4s var(--ease) both; }
+.dot { transform-origin: 45px 45px; animation: orbit 1.6s .5s var(--ease) both; }
+@keyframes draw { from { stroke-dashoffset: 114; } }
+@keyframes orbit { from { opacity: 0; transform: rotate(-300deg); } }
+@keyframes float { 50% { transform: translateY(-9px); } }
+h1 { font-size: clamp(46px, 9vw, 92px); line-height: 1.02; letter-spacing: -.03em; font-weight: 600; }
+.lead { color: var(--muted); font-size: clamp(17px, 2.4vw, 21px); max-width: 560px; margin: 18px auto 34px; }
+.cta { display: inline-block; background: #fff; color: #000; font-weight: 600; text-decoration: none; padding: 16px 38px; border-radius: 40px; box-shadow: 0 0 0 0 #fff0; transition: transform .25s var(--ease), box-shadow .35s; }
+.cta:hover { transform: scale(1.045); box-shadow: 0 0 44px 4px #ffffff55; }
+.cta:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.small { font-size: 13px; color: #6c6c73; margin-top: 16px; }
+section { padding: 70px 0; }
+h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.02em; font-weight: 600; text-align: center; margin-bottom: 10px; }
+.sub { color: var(--muted); text-align: center; max-width: 520px; margin: 0 auto 36px; }
+.card { background: var(--soft); border: 1px solid var(--line); border-radius: 22px; }
+.reveal { opacity: 0; transform: translateY(30px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
+.reveal.seen { opacity: 1; transform: none; }
+
+.app { display: grid; grid-template-columns: 64px 1fr; overflow: hidden; background: #050506; box-shadow: 0 40px 120px #ffffff12; transition: transform .4s var(--ease); }
+.rail { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 20px 0; }
+.rail i { width: 20px; height: 20px; border-radius: 7px; border: 2px solid #55555c; }
+.rail i:first-child { background: #fff; border-color: #fff; }
+.main { padding: 24px; min-width: 0; }
+.main h3 { font-size: 18px; margin-bottom: 14px; }
+.tracks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.tracks figure { min-width: 0; }
+.art { aspect-ratio: 1; border-radius: 14px; margin-bottom: 8px; }
+figcaption { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+figcaption small { display: block; color: #6c6c73; }
+.player { margin-top: 22px; display: flex; align-items: center; gap: 16px; padding: 12px 16px; }
+.play { width: 40px; height: 40px; border-radius: 50%; border: 0; background: #fff; cursor: pointer; flex: none; position: relative; }
+.play::after { content: ""; position: absolute; inset: 13px; border-inline: 5px solid #000; }
+.paused .play::after { inset: 12px 11px 12px 15px; border: 0; background: #000; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.wave { display: flex; align-items: center; gap: 3px; height: 38px; flex: 1; min-width: 0; overflow: hidden; }
+.wave b { flex: 1; background: #fff; border-radius: 2px; height: 100%; transform: scaleY(.15); animation: beat 1s ease-in-out infinite alternate; }
+.paused .wave b { animation-play-state: paused; }
+@keyframes beat { to { transform: scaleY(var(--h)); } }
+
+.eq { padding: 26px; }
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 24px; }
+.chips button { font: inherit; font-size: 14px; color: #c8c8ce; background: transparent; border: 1px solid var(--line); border-radius: 30px; padding: 7px 16px; cursor: pointer; transition: all .25s; }
+.chips button:hover { border-color: #ffffff80; }
+.chips button[aria-pressed="true"] { background: #fff; color: #000; border-color: #fff; }
+.eq svg { width: 100%; height: 190px; overflow: visible; }
+.eq path { fill: none; stroke: #fff; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.eq .fill { fill: url(#g); stroke: none; }
+.hz { display: flex; justify-content: space-between; font-size: 11px; color: #6c6c73; margin-top: 8px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.grid article { padding: 26px; transition: transform .3s var(--ease), border-color .3s; }
+.grid article:hover { transform: translateY(-5px); border-color: #ffffff66; }
+.grid h3 { font-size: 18px; margin-bottom: 6px; }
+.grid p, ol p { color: var(--muted); font-size: 15px; }
+.tag { font-size: 11px; border: 1px solid var(--line); border-radius: 20px; padding: 2px 9px; color: var(--muted); margin-left: 8px; vertical-align: 2px; }
+ol { list-style: none; counter-reset: s; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 40px; }
+ol li { counter-increment: s; padding: 26px; }
+ol li::before { content: counter(s); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #000; font-weight: 700; margin-bottom: 14px; }
+ol h3 { font-size: 17px; }
+.center { text-align: center; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: #6c6c73; font-size: 13px; text-align: center; }
+footer a { color: var(--muted); }
+@media (max-width: 640px) { .tracks { grid-template-columns: repeat(2, 1fr); } .app { grid-template-columns: 44px 1fr; } .main { padding: 16px; } }
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } .reveal { opacity: 1; transform: none; } .wave b { transform: scaleY(var(--h)); } }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<div class="wrap">
+  <nav><span>OPUSCLOUD</span><a href="#installer">Télécharger</a></nav>
+
+  <header>
+    <svg class="logo" viewBox="12 12 76 76" aria-hidden="true">
+      <circle class="ring" cx="45" cy="45" r="18" fill="none" stroke="#fff" stroke-width="10" transform="rotate(-90 45 45)"/>
+      <circle class="dot" cx="71" cy="71" r="8" fill="#fff"/>
+    </svg>
+    <h1>Opuscloud</h1>
+    <p class="lead">SoundCloud dans son propre logiciel. Un égaliseur, une interface en galaxie noir et blanc, et plus besoin du navigateur.</p>
+    <a class="cta" href="https://github.com/zedotaiko-beep/opuscloud-releases/releases/latest/download/OpuscloudSetup.exe">Télécharger pour Windows</a>
+    <p class="small">Gratuit. Windows 10 et 11, 64 bits.</p>
+  </header>
+
+  <section class="reveal" aria-label="Aperçu du logiciel">
+    <div class="app card" id="app">
+      <div class="rail" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="main">
+        <h3>À écouter ce soir</h3>
+        <div class="tracks">
+          <figure><div class="art" style="background:radial-gradient(circle at 30% 25%,#fff,#333 40%,#000 75%)"></div><figcaption>Orbite lente<small>Vela North</small></figcaption></figure>
+          <figure><div class="art" style="background:repeating-radial-gradient(circle,#111 0 9px,#777 10px 11px)"></div><figcaption>Anneaux<small>Kuiper Set</small></figcaption></figure>
+          <figure><div class="art" style="background:conic-gradient(from 40deg,#000,#bbb,#000,#555,#000)"></div><figcaption>Plein phare<small>Mira Sol</small></figcaption></figure>
+          <figure><div class="art" style="background:linear-gradient(150deg,#000 45%,#eee 46% 48%,#222 49%)"></div><figcaption>Ligne de nuit<small>Atlas Bas</small></figcaption></figure>
+        </div>
+        <div class="player card" id="player">
+          <button class="play" id="play" aria-label="Mettre l'animation en pause"></button>
+          <div class="wave" id="wave" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2>Ton son, à ta façon</h2>
+    <p class="sub">Dix bandes et des réglages tout prêts. Essaie-les ici.</p>
+    <div class="eq card">
+      <div class="chips" id="chips"></div>
+      <svg viewBox="0 0 900 190" preserveAspectRatio="none" role="img" aria-label="Courbe de l'égaliseur">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+        <path class="fill" id="area"/><path id="curve"/>
+      </svg>
+      <div class="hz" aria-hidden="true"><span>31</span><span>62</span><span>125</span><span>250</span><span>500</span><span>1k</span><span>2k</span><span>4k</span><span>8k</span><span>16k</span></div>
+    </div>
+  </section>
+
+  <section class="reveal">
+    <h2>Fait pour écouter</h2>
+    <p class="sub">Ton compte SoundCloud, tes likes et tes playlists, dans une interface à part.</p>
+    <div class="grid">
+      <article class="card"><h3>En écoute</h3><p>Une vue plein écran avec la pochette, un visualiseur et des couleurs qui suivent le morceau.</p></article>
+      <article class="card"><h3>En fond</h3><p>Ferme la fenêtre, la musique continue dans la barre des tâches.</p></article>
+      <article class="card"><h3>Touches multimédia</h3><p>Lecture, pause et morceau suivant depuis ton clavier.</p></article>
+      <article class="card"><h3>Mises à jour automatiques</h3><p>Installe une fois, les nouvelles versions arrivent toutes seules.</p></article>
+      <article class="card"><h3>Statut Discord<span class="tag">bientôt</span></h3><p>Montre à tes amis ce que tu écoutes.</p></article>
+      <article class="card"><h3>Léger</h3><p>Les animations s'arrêtent quand la fenêtre est cachée.</p></article>
+    </div>
+  </section>
+
+  <section class="reveal" id="installer">
+    <h2>Installation en trois clics</h2>
+    <p class="sub">Windows peut se méfier d'un logiciel récent et non signé. Voici quoi faire.</p>
+    <ol>
+      <li class="card"><h3>Télécharge</h3><p>Récupère OpuscloudSetup.exe avec le bouton ci-dessous.</p></li>
+      <li class="card"><h3>Ouvre-le</h3><p>Si un écran bleu s'affiche, clique sur « Informations complémentaires » puis « Exécuter quand même ».</p></li>
+      <li class="card"><h3>Installe</h3><p>Clique sur « Installer », puis « Ouvrir Opuscloud » et connecte-toi à SoundCloud.</p></li>
+    </ol>
+    <p class="center"><a class="cta" href="https://github.com/zedotaiko-beep/opuscloud-releases/releases/latest/download/OpuscloudSetup.exe">Télécharger pour Windows</a></p>
+  </section>
+
+  <footer>
+    Opuscloud est un logiciel indépendant, non affilié à SoundCloud ni approuvé par SoundCloud. SoundCloud est une marque de son propriétaire.<br>
+    <a href="https://github.com/zedotaiko-beep/opuscloud-releases/releases">Toutes les versions</a>
+  </footer>
+</div>
+
+<script>
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// stars, redrawn at 30 fps and only while the page is visible
+const sky = document.getElementById("sky"), ctx = sky.getContext("2d");
+let stars = [], w = 0, h = 0, mx = 0, my = 0, last = 0;
+function size() {
+    const d = Math.min(1.5, devicePixelRatio || 1);
+    w = innerWidth; h = innerHeight;
+    sky.width = w * d; sky.height = h * d;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    stars = Array.from({ length: Math.round(w * h / 9000) }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() < .08 ? 1.3 : Math.random() * .7 + .3, p: Math.random() * 6.3, z: Math.random() * .7 + .3 }));
+    draw(0);
+}
+function draw(t) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#fff";
+    for (const s of stars) {
+        ctx.globalAlpha = .28 + .22 * Math.sin(t / 900 + s.p);
+        ctx.beginPath();
+        ctx.arc(s.x - mx * s.z, ((s.y - scrollY * s.z * .12 - my * s.z) % h + h) % h, s.r, 0, 6.3);
+        ctx.fill();
+    }
+}
+function loop(t) {
+    if (t - last > 32) { last = t; draw(t); }
+    requestAnimationFrame(loop);
+}
+addEventListener("resize", size);
+addEventListener("pointermove", e => { mx = (e.clientX - w / 2) / 45; my = (e.clientY - h / 2) / 45; });
+size();
+if (!still) requestAnimationFrame(loop);
+
+for (const el of document.querySelectorAll(".reveal")) {
+    const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { el.classList.add("seen"); seen.disconnect(); } }, { threshold: .12 });
+    seen.observe(el);
+}
+
+const wave = document.getElementById("wave");
+for (let i = 0; i < 48; i++) {
+    const bar = document.createElement("b");
+    bar.style.setProperty("--h", (.3 + Math.random() * .7).toFixed(2));
+    bar.style.animationDuration = `${(.45 + Math.random() * .7).toFixed(2)}s`;
+    wave.append(bar);
+}
+const player = document.getElementById("player"), play = document.getElementById("play");
+play.onclick = () => {
+    const paused = player.classList.toggle("paused");
+    play.setAttribute("aria-label", paused ? "Lancer l'animation" : "Mettre l'animation en pause");
+};
+
+// the same presets as the app
+const presets = {
+    "Plat": [0,0,0,0,0,0,0,0,0,0], "Basses": [6,5,4,2,0,0,0,0,0,0], "Rap": [6,6,4,1,-1,-1,1,2,2,3], "Électro": [6,5,1,0,-2,1,0,2,5,6],
+    "Pop": [-1,0,2,4,5,4,2,0,-1,-1], "Rock": [5,4,3,1,-1,-1,1,3,4,5], "Jazz": [3,3,1,2,-1,-1,0,1,3,4], "Voix": [-2,-1,0,1,3,4,3,1,0,-1], "Nuit": [-5,-4,-2,0,1,2,2,0,-1,-3]
+};
+const curve = document.getElementById("curve"), area = document.getElementById("area"), chips = document.getElementById("chips");
+let gains = [...presets.Plat], frame = 0;
+function path() {
+    const p = gains.map((g, i) => [i * 100, 95 - g / 12 * 93]);
+    const d = p.map(([x, y], i) => i ? `C${x - 50} ${p[i - 1][1]} ${x - 50} ${y} ${x} ${y}` : `M${x} ${y}`).join("");
+    curve.setAttribute("d", d);
+    area.setAttribute("d", `${d}L900 190L0 190Z`);
+}
+function select(name) {
+    for (const b of chips.children) b.setAttribute("aria-pressed", b.textContent === name);
+    const from = [...gains], to = presets[name], start = performance.now();
+    cancelAnimationFrame(frame);
+    const step = now => {
+        const t = still ? 1 : Math.max(0, Math.min(1, (now - start) / 520)), e = 1 - (1 - t) ** 3;
+        gains = from.map((g, i) => g + (to[i] - g) * e);
+        path();
+        if (t < 1) frame = requestAnimationFrame(step);
+    };
+    step(start);
+}
+for (const name of Object.keys(presets)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = name; b.onclick = () => select(name);
+    chips.append(b);
+}
+select("Rap");
+</script>
+</body>
+</html>
